@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+*.local
+credentials.json
+*.har
+*.pem
+*.key
+GEMINI.md
+.gemini/settings.json
+test-results/

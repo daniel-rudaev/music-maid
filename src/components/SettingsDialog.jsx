@@ -279,10 +279,10 @@ export default function SettingsDialog({
               </SelectTrigger>
               <SelectContent className="bg-zinc-800 border-zinc-700 text-white">
                 <SelectItem value="liked-asc" className="text-white focus:bg-zinc-700 focus:text-white">
-                  Date liked — Oldest first
+                  Newest like first
                 </SelectItem>
                 <SelectItem value="liked-desc" className="text-white focus:bg-zinc-700 focus:text-white">
-                  Date liked — Newest first
+                  Loaded songs in reverse
                 </SelectItem>
                 <SelectItem value="title-asc" className="text-white focus:bg-zinc-700 focus:text-white">
                   Title — A → Z

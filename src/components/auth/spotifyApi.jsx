@@ -5,6 +5,15 @@ import { readSaved } from '../storage/recordStore';
 
 const API = 'https://api.spotify.com/v1';
 
+// The grant goes to the platform's API alone. Text that is no address is not the platform's.
+const isPlatform = (url) => {
+  try {
+    return new URL(url).origin === new URL(API).origin;
+  } catch {
+    return false;
+  }
+};
+
 // Hands over the grant only while Dry Run is off in every tab. The stop it throws carries the line for the user.
 // A switch that cannot be read hands over nothing.
 const unlessDryRun = async (accessToken) => {
@@ -29,6 +38,9 @@ const trackOf = (entry) => entry.item ?? entry.track;
 export const spotifyApi = {
   // Fetch with automatic token refresh
   async fetchWithAuth(url, accessToken, onTokenRefresh, options = {}) {
+    // Only a list's next page is an address the app did not write itself, so the line for the user speaks of a list.
+    if (!isPlatform(url)) throw new Error('A list from Spotify could not be read to its end.');
+
     const response = await fetch(url, {
       ...options,
       headers: {

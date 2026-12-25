@@ -44,8 +44,8 @@ const NOT_CHANGED = 'Playlists not changed: this song is already being sorted, o
 let cardShownAt = Date.now();
 
 // Sort an array of songs by the given sort order.
-// "liked-asc" = original Spotify liked order (index in array, oldest first — default)
-// Songs are fetched oldest-first from Spotify already (offset 0 = oldest liked).
+// "liked-asc" = the platform's own order (index in array, newest like first — default)
+// Songs are fetched newest-first from Spotify already (offset 0 = newest liked).
 function applySorting(songs, order) {
   const pending = songs.filter((s) => s.status === 'pending');
   const rest = songs.filter((s) => s.status !== 'pending');
@@ -53,7 +53,7 @@ function applySorting(songs, order) {
   const sorted = [...pending].sort((a, b) => {
     switch (order) {
       case 'liked-desc':
-        // Reverse the natural order (newest first)
+        // Reverse the natural order
         return 0; // will be reversed below
       case 'title-asc':
         return (a.title || '').localeCompare(b.title || '');
@@ -95,6 +95,8 @@ export default function Home() {
   const longPressTimeout = React.useRef(null);
   const isLongPress = React.useRef(false);
   const unsavedAt = React.useRef(null); // the songs shown when more could not be saved: none are read until these change
+  const [ended, setEnded] = useState(null); // why no more songs are read: 'completed', 'failed', or null while they are
+  const fromTop = React.useRef(false); // the library is being read from the top, and no song of it entered the queue yet
 
   // One action on the card at a time, whatever input made it: taken before anything moves or waits, and given
   // back when the action ends, done or failed. Undo takes none: it acts on the last song, not on the card.
@@ -106,7 +108,7 @@ export default function Home() {
   const handleSortOrderChange = useCallback(async (newOrder) => {
     if (!(await isSaved(setRecord(SORT_KEY, newOrder)))) return;
     setSortOrder(newOrder);
-    setSongs((prev) => applySorting(prev, newOrder));
+    setSongs(applySorting(songStorage.getData().songs, newOrder));
     toast.success('Sort order updated');
   }, []);
 
@@ -151,21 +153,29 @@ export default function Home() {
     }
   }, [isAuthenticated]);
 
-  // Auto-fetch when buffer is low
+  // Auto-fetch when buffer is low, and from the top once nothing waits. "Waits" is the queue as saved, never the cards on the screen.
   useEffect(() => {
-    if (!isAuthenticated || isFetchingMore || unsavedAt.current === songs) return;
+    if (!isAuthenticated || isFetchingMore || ended || unsavedAt.current === songs) return;
 
-    const pendingSongs = songs.filter((s) => s.status === 'pending');
-    const stats = songStorage.getStats();
+    const { pending, needsMoreFetch } = songStorage.getStats();
 
-    if (pendingSongs.length < BUFFER_SIZE && stats.needsMoreFetch) {
+    if (pending === 0 || pending < BUFFER_SIZE && needsMoreFetch) {
       fetchMoreSongs();
     }
-  }, [songs, isFetchingMore, isAuthenticated]);
+  }, [songs, isFetchingMore, isAuthenticated, ended]);
+
+  const readOn = () => {
+    fromTop.current = false;
+    setEnded(null);
+  };
 
   const fetchMoreSongs = async () => {
     setIsFetchingMore(true);
     try {
+      if (!fromTop.current && songStorage.getStats().pending === 0) {
+        await songStorage.readFromTop();
+        fromTop.current = true;
+      }
       const data = songStorage.getData();
       const result = await api.getLikedSongs(BATCH_SIZE, data.nextOffset);
 
@@ -187,14 +197,19 @@ export default function Home() {
         reviewed_at: null
       }));
 
-      await songStorage.addSongs(formattedSongs, { from: data.nextOffset, nextOffset: data.nextOffset + BATCH_SIZE, totalSpotifyLikes: result.total });
+      const entered = await songStorage.addSongs(formattedSongs, { from: data.nextOffset, nextOffset: data.nextOffset + BATCH_SIZE, totalSpotifyLikes: result.total });
 
       const updatedSongs = songStorage.getData().songs;
       setSongs(applySorting(updatedSongs, sortOrder));
+
+      // Finished: the whole library was read from the top, nothing entered and nothing waits. A dropped page is no part of that.
+      if (entered !== 0 || songStorage.getStats().pending > 0) fromTop.current = false;
+      else if (fromTop.current && !result.next) setEnded('completed');
     } catch (error) {
       console.error('[Home] Failed to fetch songs:', error);
-      if (error.said) setSongs((now) => (unsavedAt.current = now)); // as they are now: this read began on an earlier list
-      else toast.error('Failed to load more songs');
+      if (!error.said) toast.error('Failed to load more songs');
+      if (error.said && songStorage.getStats().pending > 0) setSongs((now) => (unsavedAt.current = now)); // as they are now: this read began on an earlier list
+      else setEnded('failed');
     } finally {
       setIsFetchingMore(false);
     }
@@ -467,17 +482,6 @@ export default function Home() {
   const initializeData = async () => {
     setIsLoading(true);
     try {
-      const currentData = songStorage.getData();
-
-      if (currentData.totalSpotifyLikes === 0) {
-        try {
-          const data = await api.getLikedSongs(1, 0);
-          songStorage.setTotalLikes(data.total);
-        } catch (error) {
-          console.error('Failed to fetch library count:', error);
-        }
-      }
-
       const cachedPlaylists = songStorage.getPlaylists();
       if (cachedPlaylists.length === 0) {
         await fetchAndCachePlaylists();
@@ -492,7 +496,7 @@ export default function Home() {
         }
       }
 
-      setSongs(applySorting(currentData.songs, sortOrder));
+      setSongs(applySorting(songStorage.getData().songs, sortOrder));
     } finally {
       setIsLoading(false);
     }
@@ -536,6 +540,7 @@ export default function Home() {
 
     setSongs([]);
     setLastAction(null);
+    readOn();
 
     toast.success('Reset complete');
 
@@ -556,7 +561,9 @@ export default function Home() {
     enabled: pendingSongs.length > 0 && !showPlaylistDialog && !isSettingsOpen && !showOnboarding,
   });
 
-  const reviewedCount = songStorage.getHistory().length;
+  const finished = ended === 'completed' && pendingSongs.length === 0;
+  const { reviewedCount, remaining: counted } = songStorage.getStats();
+  const remaining = finished ? 0 : counted;
 
   if (!ready || authLoading || isLoading) {
     return (
@@ -638,13 +645,15 @@ export default function Home() {
       {isAuthenticated &&
         <div className="flex-shrink-0 px-6 py-4 space-y-3 bg-gradient-to-b from-zinc-900/50 to-transparent">
           <ProgressBar
-          reviewed={songStorage.getHistory().length}
-          total={songStorage.getData().totalSpotifyLikes} />
+          reviewed={reviewedCount}
+          remaining={remaining}
+          finished={finished}
+          failed={ended === 'failed'} />
 
           <div className="flex justify-center">
             <TimeStats
-            reviewedCount={songStorage.getHistory().length}
-            totalCount={songStorage.getData().totalSpotifyLikes} />
+            reviewedCount={reviewedCount}
+            totalCount={reviewedCount + remaining} />
 
           </div>
           {fullBoxSize !== null &&
@@ -657,17 +666,9 @@ export default function Home() {
 
       {/* Main Content */}
       <main className="flex-1 min-h-0 px-4 py-4">
-        {!isAuthenticated || songs.length === 0 && songStorage.getHistory().length === 0 ?
+        {!isAuthenticated || pendingSongs.length === 0 ?
           <div className="h-full flex items-center justify-center">
-            <EmptyState type="empty" />
-          </div> :
-          pendingSongs.length === 0 && isFetchingMore ?
-          <div className="h-full flex items-center justify-center">
-            <EmptyState type="loading" />
-          </div> :
-          pendingSongs.length === 0 ?
-          <div className="h-full flex items-center justify-center">
-            <EmptyState type="completed" />
+            <EmptyState type={isAuthenticated ? ended ?? 'loading' : 'empty'} onTryAgain={readOn} />
           </div> :
 
           <div className="relative w-full max-w-sm mx-auto h-full overflow-hidden">

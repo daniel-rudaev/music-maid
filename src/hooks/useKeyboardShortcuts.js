@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 export default function useKeyboardShortcuts({ onKeep, onRemove, onUndo, onTogglePlay, enabled = true }) {
-  useEffect(() => {
+  useLayoutEffect(() => { // the keys work as the screen is drawn, never a moment later
     if (!enabled) return;
 
     const handler = (e) => {

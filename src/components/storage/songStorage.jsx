@@ -238,19 +238,23 @@ export const songStorage = {
     [SESSION_KEY]: () => ({ session_start_time: Date.now(), accumulated_time_ms: 0 })
   }),
 
-  // Add new songs (from Spotify fetch)
-  addSongs: (newSongs, { from, ...read }) => { // from: where this fetch began, read: where the next one starts, and the total
-    return changeData(({ songs, nextOffset }) => {
+  // Add new songs (from Spotify fetch): those with no decision that do not wait already. Gives how many entered, or null for a fetch that was dropped.
+  addSongs: async (newSongs, { from, ...read }) => { // from: where this fetch began, read: where the next one starts, and the total
+    const decidedIds = new Set(songStorage.getHistory().map((row) => row.spotify_id).filter(Boolean)); // a row with no id decides no other song
+    const entered = new WeakMap(); // by the list a run of the change made: only the run that was saved counts
+    const [saved] = await changeData(({ songs, nextOffset }) => {
       if (nextOffset !== from) return {}; // the queue was replaced or read on meanwhile: the next fetch starts from where it stands
       const existingIds = new Set(songs.map((s) => s.spotify_id));
-      return { ...read, songs: [...songs, ...newSongs.filter((s) => !existingIds.has(s.spotify_id))] };
+      const added = newSongs.filter((s) => !existingIds.has(s.spotify_id) && !decidedIds.has(s.spotify_id));
+      const list = [...songs, ...added];
+      entered.set(list, added.length);
+      return { ...read, songs: list };
     });
+    return entered.get(saved.songs) ?? null;
   },
 
-  // Set total likes count
-  setTotalLikes: (total) => {
-    changeData(() => ({ totalSpotifyLikes: total }));
-  },
+  // The next fetch starts from the top of the library
+  readFromTop: () => changeData(() => ({ nextOffset: 0 })),
 
   // Mark sync time
   markSynced: () => {
@@ -306,13 +310,14 @@ export const songStorage = {
   // Get stats
   getStats: () => {
     const data = songStorage.getData();
-    const history = songStorage.getHistory();
+    const pending = data.songs.filter((s) => s.status === 'pending').length;
+    const reviewedCount = new Set(songStorage.getHistory().map((row) => row.spotify_id ?? row)).size; // different songs; a row with no id is a song of its own
 
     return {
-      total: data.songs.length,
-      pending: data.songs.filter((s) => s.status === 'pending').length,
+      pending,
       needsMoreFetch: data.nextOffset < data.totalSpotifyLikes,
-      reviewedCount: history.length
+      reviewedCount,
+      remaining: Math.max(pending, data.totalSpotifyLikes - reviewedCount)
     };
   },
 

@@ -19,7 +19,7 @@ const SongCard = React.memo(function SongCard({ song, onSwipe, isTop, claim = ()
   const indicatorOpacity = useTransform(x, [-100, -50, 0, 50, 100], [1, 0.5, 0, 0.5, 1]);
 
   // Handle button-triggered swipes
-  React.useEffect(() => {
+  React.useLayoutEffect(() => { // the card takes its input as it is drawn, never a moment later
     if (!onButtonSwipe || !isTop) return;
 
     const handleButtonSwipe = (direction) => {

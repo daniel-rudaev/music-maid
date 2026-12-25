@@ -10,9 +10,21 @@ const recoveryBoxSetting = {
   configResolved: ({ env }) => { readWarnAt(env.VITE_RECOVERY_BOX_WARN_AT); }
 };
 
+// The built page runs the app's own files and the platform's player: its script, and the frame that script opens.
+const PLAYER = 'https://sdk.scdn.co';
+const pagePolicy = {
+  name: 'page-policy',
+  apply: 'build',
+  transformIndexHtml: () => [{
+    tag: 'meta',
+    attrs: { 'http-equiv': 'Content-Security-Policy', content: `script-src 'self' ${PLAYER}; frame-src ${PLAYER}; object-src 'none'` },
+    injectTo: 'head-prepend'
+  }]
+};
+
 export default defineConfig({
   base: '/music-maid/',
-  plugins: [react(), recoveryBoxSetting],
+  plugins: [react(), recoveryBoxSetting, pagePolicy],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

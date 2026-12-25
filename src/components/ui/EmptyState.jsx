@@ -1,8 +1,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Music, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
-export default function EmptyState({ type }) {
+export default function EmptyState({ type, onTryAgain }) {
   if (type === 'loading') {
     return (
       <div className="flex flex-col items-center justify-center py-20">
@@ -41,8 +42,18 @@ export default function EmptyState({ type }) {
         </motion.div>
         <h3 className="text-2xl font-bold text-white mb-2">All Caught Up!</h3>
         <p className="text-zinc-400 max-w-xs">
-          You've reviewed all loaded songs. More will load automatically if there are any left in your library.
+          You've reviewed all your liked songs.
         </p>
+      </div>
+    );
+  }
+
+  if (type === 'failed') {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center px-6">
+        <h3 className="text-2xl font-bold text-white mb-2">Your songs could not be loaded</h3>
+        <p className="text-zinc-400 max-w-xs mb-6">Nothing more is read until you try again.</p>
+        <Button onClick={onTryAgain} className="bg-maid-green text-white focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black">Try again</Button>
       </div>
     );
   }

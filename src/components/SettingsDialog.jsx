@@ -22,7 +22,7 @@ import {
 '@/components/ui/select';
 import { songStorage } from '@/components/storage/songStorage';
 import { getRecord, isSaved, setRecord } from '@/components/storage/recordStore';
-import { getNewestPlay, isStorageKept, TOGETHER } from '@/components/storage/playStore';
+import { beginPart, getNewestPlay, isStorageKept, nextGroup } from '@/components/storage/playStore';
 import { HistoryAge } from '@/components/history/SourceRow';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
@@ -44,24 +44,31 @@ function StorageAnswer() {
 
 // The picked file as one object, read by a worker so that the page answers meanwhile. null when it cannot be read, or the worker cannot run.
 const readBackup = async (file) => {
-  let reader;
+  let reader, endHandOver;
   try {
     return await new Promise((resolve, reject) => {
       reader = new Worker(new URL('./storage/backupReader.js', import.meta.url), { type: 'module' });
       const plays = [];
+      let together = 1;
+      let began; // when the page asked for the group that comes next
       reader.onmessage = ({ data }) => {
         if (data.plays) {
+          endHandOver ??= beginPart('the hand-over'); // with the first plays: until then the page only waits for the reader
           plays.push(...data.plays);
-          reader.postMessage(null); // asks for what comes next, so that the page answers in between
+          together = nextGroup(together, began);
+          began = performance.now();
+          reader.postMessage(together); // asks for so many more, so that the page answers in between
         } else resolve(Array.isArray(data.backup?.plays) ? { ...data.backup, plays } : data.backup);
       };
       reader.onmessageerror = reject;
       reader.onerror = reject;
-      reader.postMessage({ file, together: TOGETHER });
+      began = performance.now();
+      reader.postMessage({ file, together });
     });
   } catch {
     return null;
   } finally {
+    endHandOver?.();
     reader?.terminate();
   }
 };

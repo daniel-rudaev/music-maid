@@ -3,7 +3,7 @@
 // backup never saves or loads them.
 
 import { boundAccount, changeRecords, getRecord, readSaved, setRecord, removeRecord } from './recordStore';
-import { arePlays, isText, LOAD_RECORDS, playsAsJson, replacePlays } from './playStore';
+import { arePlays, asPart, isText, LOAD_RECORDS, playsAsJson, replacePlays } from './playStore';
 import { readBoxSongs, waitingRemoval } from './recoveryBox';
 
 const STORAGE_KEY = 'spotify_songs_v2';
@@ -48,7 +48,7 @@ const FORM = 4; // the version of a file saved now. It holds every part, null fo
 const isNone = (part, value) => value == null || part === 'session' && isObject(value) && value.accumulated_time_ms == null; // not held: an earlier file's session may be there with no time spent in it
 const isWholeEarlier = (backup) => Object.entries(EARLIER_PARTS).every(([part, [, isRight]]) =>
   isRight(backup[part]) || isNone(part, backup[part]) && part !== 'songs' && part !== 'history');
-const isWhole = async (backup) => Boolean(backup.accountId) && isText(backup.accountId) && await arePlays(backup.plays) &&
+const isWhole = async (backup) => Boolean(backup.accountId) && isText(backup.accountId) && await asPart('the check', () => arePlays(backup.plays)) &&
   Object.entries(PARTS).every(([part, [, isRight]]) => backup[part] === null || isRight(backup[part]));
 
 const refusal = (message) => Object.assign(new Error(`${message} Nothing was changed.`), { forUser: true });

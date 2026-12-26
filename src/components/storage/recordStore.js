@@ -83,7 +83,8 @@ const inRecords = (database, mode, work, stores = ['records']) => new Promise((r
   transaction.onabort = () => reject(failure ?? transaction.error);
   work(...stores.map((store) => transaction.objectStore(store))).then((value) => { result = value; }, (error) => {
     failure = error;
-    transaction.abort();
+    // A write refused in its answer: the database ends the transaction itself, and says why, before the asks that wait behind it fail.
+    if (!transaction.error) transaction.abort();
   });
 });
 

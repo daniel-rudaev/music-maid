@@ -1,18 +1,13 @@
-import React from 'react';
-import { Button } from '@/components/ui/button';
-import { Sparkles } from 'lucide-react';
 import { useAuth } from '@/components/auth/AuthContext';
 
-export default function SpotifyAuth() {
+// The way into the platform's sign-in. onPress: told of the press, before the page is left.
+export default function SpotifyAuth({ onPress }) {
   const { login } = useAuth();
 
   return (
-    <Button
-    onClick={login}
-    className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-lg shadow-emerald-500/20">
-
-      <Sparkles size={18} className="mr-2" />
-      Connect Spotify
-    </Button>);
-
+    <button type="button" onClick={() => { onPress(); login(); }}
+      className="w-full rounded-xl bg-maid-green px-5 py-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maid-green">
+      Connect to Spotify
+    </button>
+  );
 }

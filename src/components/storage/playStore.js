@@ -4,7 +4,7 @@
 import { answer, changeRecords, getRecord, readPlays } from './recordStore';
 
 const SOURCE = 'spotify'; // the streaming platform's own export, the one source the app can read yet
-const TOGETHER = 1_000; // the keys read and the plays written in one go, so that the page answers in between
+export const TOGETHER = 1_000; // the keys read and the plays checked, handed over or written in one go, so that the page answers in between
 
 export const getLoads = () => getRecord('history_loads') ?? []; // the newest first
 export const getNewestPlay = () => getRecord('history_newest_play_at');
@@ -77,9 +77,28 @@ export const LOAD_RECORDS = {
   history_loads: (loads) => Array.isArray(loads) && loads.every((load) => isMoment(load?.loaded_at) && Array.isArray(load.files) && load.files.every(isText) &&
     COUNTS.every((name) => Number.isFinite(load[name])) && Array.isArray(load.parked) && load.parked.every(isParked))
 };
-export const arePlays = (plays) => Array.isArray(plays) &&
-  plays.every((play) => play?.source === SOURCE && Object.entries(FIELDS).every(([name, isRight]) => isRight(play[name]))) &&
-  new Set(plays.map(({ track, played_at }) => nameOf(track, played_at))).size === plays.length;
+const isPlay = (play) => play?.source === SOURCE && Object.entries(FIELDS).every(([name, isRight]) => isRight(play[name]));
+// Lets the page answer. By a message and not by a timer, which a browser slows while the page is not in front.
+const pause = () => new Promise((goOn) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    goOn();
+  };
+  port2.postMessage(null);
+});
+// Is this a list of plays, each of them once? The page answers between two groups.
+export const arePlays = async (plays) => {
+  if (!Array.isArray(plays)) return false;
+  const names = new Set();
+  for (let at = 0; at < plays.length; at += TOGETHER) {
+    if (at > 0) await pause();
+    const group = plays.slice(at, at + TOGETHER);
+    if (!group.every(isPlay)) return false;
+    for (const { track, played_at } of group) names.add(nameOf(track, played_at));
+  }
+  return names.size === plays.length;
+};
 
 // The plays held, as the items of a JSON list. Each group is handed to the browser as a Blob, so the script never holds them all.
 export const playsAsJson = async () => {

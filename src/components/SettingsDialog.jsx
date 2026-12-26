@@ -22,7 +22,7 @@ import {
 '@/components/ui/select';
 import { songStorage } from '@/components/storage/songStorage';
 import { getRecord, isSaved, setRecord } from '@/components/storage/recordStore';
-import { getNewestPlay, isStorageKept } from '@/components/storage/playStore';
+import { getNewestPlay, isStorageKept, TOGETHER } from '@/components/storage/playStore';
 import { HistoryAge } from '@/components/history/SourceRow';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
@@ -41,6 +41,30 @@ function StorageAnswer() {
   useEffect(() => { isStorageKept().then((isKept) => setLine(KEPT[isKept])); }, []);
   return <p>{line}</p>;
 }
+
+// The picked file as one object, read by a worker so that the page answers meanwhile. null when it cannot be read, or the worker cannot run.
+const readBackup = async (file) => {
+  let reader;
+  try {
+    return await new Promise((resolve, reject) => {
+      reader = new Worker(new URL('./storage/backupReader.js', import.meta.url), { type: 'module' });
+      const plays = [];
+      reader.onmessage = ({ data }) => {
+        if (data.plays) {
+          plays.push(...data.plays);
+          reader.postMessage(null); // asks for what comes next, so that the page answers in between
+        } else resolve(Array.isArray(data.backup?.plays) ? { ...data.backup, plays } : data.backup);
+      };
+      reader.onmessageerror = reject;
+      reader.onerror = reject;
+      reader.postMessage({ file, together: TOGETHER });
+    });
+  } catch {
+    return null;
+  } finally {
+    reader?.terminate();
+  }
+};
 
 // What the user is asked before a file is loaded.
 const QUESTIONS = {
@@ -164,8 +188,7 @@ export default function SettingsDialog({
     if (!file) return;
 
     setBusy('Loading your backup. Keep this page open…');
-    const backup = await new Response(file).json().catch(() => null); // the error is let go: it holds a piece of the text
-    const result = await songStorage.importBackup(backup, agrees);
+    const result = await songStorage.importBackup(await readBackup(file), agrees);
     if (result.success) {
       toast.success('Backup restored successfully');
       setTimeout(() => window.location.reload(), 1000); // the sheet stays open until then
@@ -178,7 +201,7 @@ export default function SettingsDialog({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => busy || onOpenChange(open)}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-emerald-400 transition-colors">
+        <Button variant="ghost" size="icon" aria-label="Settings" className="text-zinc-400 hover:text-emerald-400 transition-colors">
           <Settings size={20} />
         </Button>
       </DialogTrigger>

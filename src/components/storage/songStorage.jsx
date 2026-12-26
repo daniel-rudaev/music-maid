@@ -48,7 +48,7 @@ const FORM = 4; // the version of a file saved now. It holds every part, null fo
 const isNone = (part, value) => value == null || part === 'session' && isObject(value) && value.accumulated_time_ms == null; // not held: an earlier file's session may be there with no time spent in it
 const isWholeEarlier = (backup) => Object.entries(EARLIER_PARTS).every(([part, [, isRight]]) =>
   isRight(backup[part]) || isNone(part, backup[part]) && part !== 'songs' && part !== 'history');
-const isWhole = (backup) => Boolean(backup.accountId) && isText(backup.accountId) && arePlays(backup.plays) &&
+const isWhole = async (backup) => Boolean(backup.accountId) && isText(backup.accountId) && await arePlays(backup.plays) &&
   Object.entries(PARTS).every(([part, [, isRight]]) => backup[part] === null || isRight(backup[part]));
 
 const refusal = (message) => Object.assign(new Error(`${message} Nothing was changed.`), { forUser: true });
@@ -342,7 +342,7 @@ export const songStorage = {
       const form = isText(backup?.version) ? Number(backup.version) : NaN;
       if (form > FORM) throw refusal('This file is from a newer Music Maid. Open this page again to get the newest one, then load the file.');
       const isEarlier = form > 0 && form < FORM;
-      if (!(isEarlier ? isWholeEarlier(backup) : form === FORM && isWhole(backup))) throw refusal('This file isn’t a whole Music Maid backup, or your browser couldn’t read it.');
+      if (!(isEarlier ? isWholeEarlier(backup) : form === FORM && await isWhole(backup))) throw refusal('This file isn’t a whole Music Maid backup, or your browser couldn’t read it.');
       if (!isEarlier && backup.accountId !== account) throw refusal('This backup is from another Spotify account.');
       const turnsOff = !isEarlier && backup.is_dry_run !== 'true' && (await readSaved('is_dry_run')) === 'true';
       if ((isEarlier || turnsOff) && !(await agrees(isEarlier ? 'whose' : 'dryRun'))) return { success: false };

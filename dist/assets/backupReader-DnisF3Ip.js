@@ -1,0 +1,1 @@
+(function(){"use strict";const n=()=>new Promise(a=>{self.onmessage=a});self.onmessage=async({data:{file:a,together:l}})=>{try{const s=await new Response(a).json(),t=s==null?void 0:s.plays;if(Array.isArray(t)){for(let e=0;e<t.length;e+=l)self.postMessage({plays:t.slice(e,e+l)}),await n();s.plays=[]}self.postMessage({backup:s})}catch{self.postMessage({backup:null})}}})();

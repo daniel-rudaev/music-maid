@@ -26,6 +26,7 @@ export function SpotifyPlayerProvider({ children, isAuthenticated }) {
     volume: 1.0
   });
 
+  const playerRef = useRef(null);
   // Fallback audio for preview URLs or non-premium users
   const fallbackAudioRef = useRef(null);
   const [fallbackState, setFallbackState] = useState({
@@ -54,23 +55,21 @@ export function SpotifyPlayerProvider({ children, isAuthenticated }) {
     // Check if SDK already loaded
     if (window.Spotify) {
       initializePlayer(spotifyToken);
-      return;
     }
 
     // Load SDK script
     const script = document.createElement('script');
     script.src = 'https://sdk.scdn.co/spotify-player.js';
     script.async = true;
-    document.body.appendChild(script);
+    if (!window.Spotify) document.body.appendChild(script);
 
     window.onSpotifyWebPlaybackSDKReady = () => {
       initializePlayer(spotifyToken);
     };
 
     return () => {
-      if (player) {
-        player.disconnect();
-      }
+      playerRef.current?.disconnect();
+      playerRef.current = null;
       if (fallbackAudioRef.current) {
         fallbackAudioRef.current.pause();
         fallbackAudioRef.current = null;
@@ -85,6 +84,7 @@ export function SpotifyPlayerProvider({ children, isAuthenticated }) {
       getOAuthToken: (cb) => {cb(token);},
       volume: 1.0
     });
+    playerRef.current = spotifyPlayer;
 
     // Player ready
     spotifyPlayer.addListener('ready', ({ device_id }) => {
